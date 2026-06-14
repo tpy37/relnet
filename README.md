@@ -12,6 +12,12 @@ No installation, no accounts, no server. Everything runs locally in the browser,
 
 The live page opens with a small fictional demo dataset so you can click around immediately. Use **Import / Templates → Clear all** to start from scratch, or **Reload demo data** to bring it back.
 
+### 🎬 Walkthrough
+
+![RelNet walkthrough: stepping through years, linking people, viewing the analysis dashboard, and rendering an animation](relnet-walkthrough.gif)
+
+*A 30-second tour — switching between years, connecting people with a relationship type, opening the analysis dashboard (centrality + charts), and the animation renderer. Everything runs in your browser.*
+
 ---
 
 ## What you can do
