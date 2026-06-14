@@ -1,0 +1,1428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RelNet — Collaboration Network Editor</title>
+<meta name="description" content="Build, animate and analyze relationship/collaboration networks over time. Runs entirely in your browser.">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+  :root{
+    --bg:#0f172a; --panel:#1e293b; --panel2:#273449; --text:#e2e8f0; --muted:#94a3b8;
+    --accent:#fbbf24; --border:#334155; --border2:#475569;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{font-family:'Segoe UI',system-ui,sans-serif; background:var(--bg); color:var(--text); height:100vh; display:flex; flex-direction:column; overflow:hidden;}
+
+  /* ---------- toolbar ---------- */
+  #toolbar{display:flex; align-items:center; gap:10px; padding:8px 14px; background:var(--panel); border-bottom:1px solid var(--border); flex-wrap:wrap;}
+  #toolbar h1{font-size:15px; font-weight:700; margin-right:4px; color:#f8fafc; letter-spacing:.02em;}
+  #toolbar h1 span{color:var(--accent);}
+  .yeartabs{display:flex; gap:4px; align-items:center;}
+  .yeartab{padding:6px 14px; border:1px solid var(--border2); background:var(--panel2); color:var(--muted); border-radius:6px; cursor:pointer; font-size:14px; font-weight:600;}
+  .yeartab.active{background:var(--accent); color:#1e293b; border-color:var(--accent);}
+  .yearadd{padding:6px 9px; border:1px dashed var(--border2); background:transparent; color:var(--muted); border-radius:6px; cursor:pointer; font-size:14px; font-weight:700;}
+  .yearadd:hover{color:var(--text); border-color:var(--text);}
+  .lvlbtn{padding:6px 12px; border:none; border-radius:6px; cursor:pointer; font-size:13px; font-weight:600; color:#fff; opacity:.92;}
+  .lvlbtn:hover{opacity:1;}
+  .toolbtn{padding:6px 12px; border:1px solid var(--border2); background:var(--panel2); color:var(--text); border-radius:6px; cursor:pointer; font-size:13px;}
+  .toolbtn:hover{background:#334155;}
+  .toolbtn.primary{background:#16a34a; border-color:#16a34a; color:#fff; font-weight:600;}
+  .toolbtn.accent{background:#7c3aed; border-color:#7c3aed; color:#fff; font-weight:600;}
+  .toolbtn.blue{background:#2563eb; border-color:#2563eb; color:#fff; font-weight:600;}
+  .sep{width:1px; height:24px; background:var(--border2);}
+  .spacer{flex:1;}
+
+  /* ---------- layout ---------- */
+  #main{flex:1; display:flex; min-height:0;}
+  #sidebar{width:235px; background:var(--panel); border-right:1px solid var(--border); overflow-y:auto; padding:8px; flex-shrink:0;}
+  #sidebar h3{font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:10px 4px 4px; display:flex; align-items:center; gap:6px;}
+  .pname{display:flex; align-items:center; gap:6px; padding:4px 6px; border-radius:5px; cursor:pointer; font-size:14px; user-select:none;}
+  .pname.fac{font-weight:700;}
+  .pname:hover{background:var(--panel2);}
+  .pname.sel{background:#854d0e; color:#fef3c7;}
+  .dot{width:9px; height:9px; border-radius:50%; flex-shrink:0;}
+  #graphwrap{flex:1; position:relative; min-width:0;}
+  svg{width:100%; height:100%; display:block;}
+  #rightpanel{width:255px; background:var(--panel); border-left:1px solid var(--border); display:flex; flex-direction:column; flex-shrink:0;}
+  #rightpanel h3{font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); padding:10px 10px 4px;}
+  #linklist{flex:1; overflow-y:auto; padding:0 8px 8px;}
+  .linkrow{display:flex; align-items:center; gap:6px; padding:4px 6px; font-size:13px; border-radius:5px; cursor:pointer;}
+  .linkrow:hover{background:var(--panel2);}
+  .linkrow.sel{background:#854d0e;}
+  .linkrow .lvl{width:8px; height:8px; border-radius:2px; flex-shrink:0;}
+  .linkrow .del{margin-left:auto; color:#f87171; cursor:pointer; padding:0 4px; font-weight:700;}
+
+  /* ---------- status bar ---------- */
+  #status{padding:6px 14px; background:var(--panel); border-top:1px solid var(--border); font-size:12.5px; color:var(--muted); display:flex; gap:18px; align-items:center;}
+  #selinfo{color:var(--accent);}
+  .legend{display:flex; gap:14px; margin-left:auto; font-size:11.5px; flex-wrap:wrap;}
+  .legend span{display:flex; align-items:center; gap:5px;}
+  .lw{display:inline-block; width:22px; border-radius:2px;}
+
+  /* ---------- modal ---------- */
+  .modal{position:fixed; inset:0; background:rgba(0,0,0,.62); display:none; align-items:center; justify-content:center; z-index:50;}
+  .modal.open{display:flex;}
+  .modalbox{background:var(--panel); border:1px solid var(--border2); border-radius:10px; padding:18px; width:720px; max-width:94vw; max-height:92vh; overflow:auto;}
+  .modalbox h2{font-size:16px; margin-bottom:4px;}
+  .modalbox .subtle{font-size:12.5px; color:var(--muted); margin-bottom:12px;}
+  .modalbox textarea{width:100%; height:230px; background:#0f172a; color:#a5f3fc; border:1px solid var(--border); border-radius:6px; font-family:monospace; font-size:11px; padding:8px; resize:vertical;}
+  .modalbtns{display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;}
+  input[type=text], select{background:#0f172a; color:var(--text); border:1px solid var(--border); border-radius:5px; padding:5px 7px; font-size:13px;}
+  input[type=color]{width:34px; height:28px; border:1px solid var(--border); border-radius:5px; background:#0f172a; padding:1px; cursor:pointer;}
+  label.cbx{display:inline-flex; align-items:center; gap:5px; font-size:13px;}
+
+  /* manage tabs */
+  .tabbar{display:flex; gap:6px; margin-bottom:12px; flex-wrap:wrap;}
+  .tab{padding:6px 14px; border:1px solid var(--border2); background:var(--panel2); color:var(--muted); border-radius:6px; cursor:pointer; font-size:13px; font-weight:600;}
+  .tab.active{background:var(--accent); color:#1e293b; border-color:var(--accent);}
+  table.grid{width:100%; border-collapse:collapse; font-size:13px;}
+  table.grid th{ text-align:left; color:var(--muted); font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:.04em; padding:6px 8px; border-bottom:1px solid var(--border);}
+  table.grid td{padding:5px 8px; border-bottom:1px solid #243044; vertical-align:middle;}
+  table.grid input[type=text]{width:100%;}
+  .rowdel{color:#f87171; cursor:pointer; font-weight:700; padding:2px 6px;}
+  .rowdel:hover{color:#fca5a5;}
+  .miniadd{display:flex; gap:6px; align-items:center; margin-top:10px; flex-wrap:wrap;}
+  .pill{display:inline-block; padding:1px 7px; border-radius:10px; font-size:11px; background:var(--panel2); color:var(--muted); margin-left:6px;}
+  .dl{color:#67e8f9; cursor:pointer; text-decoration:underline; font-size:12.5px;}
+  .dl:hover{color:#a5f3fc;}
+  .section{border:1px solid var(--border); border-radius:8px; padding:12px; margin-bottom:12px; background:#1a2436;}
+  .section h4{font-size:13px; margin-bottom:6px;}
+  .hintbox{font-size:12px; color:var(--muted); line-height:1.5;}
+
+  /* link edit popup */
+  #linkedit{position:absolute; display:none; background:var(--panel); border:1px solid var(--border2); border-radius:8px; padding:8px; z-index:20; box-shadow:0 6px 20px rgba(0,0,0,.5);}
+  #linkedit .who{font-size:12px; margin-bottom:6px; color:var(--text);}
+  #linkedit .del2{background:#dc2626; color:#fff; border:none; padding:5px 10px; border-radius:5px; cursor:pointer; font-size:12px; margin-left:4px;}
+
+  text.nodelabel{fill:#e2e8f0; font-size:13px; pointer-events:none; text-anchor:middle; font-family:'Segoe UI',sans-serif;}
+  text.nodelabel.fac{font-size:15px; font-weight:700; fill:#ffffff;}
+  .hint{font-size:11px; color:#64748b; padding:6px 10px;}
+
+  /* overlays (analyze / animate) */
+  .overlay{position:fixed; inset:0; background:var(--bg); display:none; flex-direction:column; z-index:60;}
+  .overlay.open{display:flex;}
+  .ovbar{display:flex; align-items:center; gap:12px; padding:10px 16px; background:var(--panel); border-bottom:1px solid var(--border);}
+  .ovbar h2{font-size:16px; font-weight:700;}
+  .ovbody{flex:1; overflow:auto; padding:16px;}
+  .cards{display:flex; gap:12px; flex-wrap:wrap; margin-bottom:16px;}
+  .card{background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:12px 16px; min-width:120px;}
+  .card .big{font-size:24px; font-weight:700; color:var(--accent);}
+  .card .lbl{font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em;}
+  .chartgrid{display:grid; grid-template-columns:repeat(auto-fit,minmax(330px,1fr)); gap:16px; margin-bottom:16px;}
+  .chartbox{background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:12px;}
+  .chartbox h3{font-size:13px; margin-bottom:8px;}
+  #animcanvaswrap{display:flex; justify-content:center; align-items:flex-start; gap:18px; flex-wrap:wrap;}
+  #animcanvas{background:#0f172a; border:1px solid var(--border); border-radius:8px; max-width:100%; height:auto;}
+  .progress{height:10px; background:#0f172a; border:1px solid var(--border); border-radius:6px; overflow:hidden; margin:10px 0;}
+  .progress > div{height:100%; width:0; background:var(--accent); transition:width .15s;}
+  .ctlrow{display:flex; align-items:center; gap:8px; margin:6px 0; font-size:13px; flex-wrap:wrap;}
+  .ctlrow label{color:var(--muted); min-width:118px;}
+</style>
+</head>
+<body>
+
+<div id="toolbar">
+  <h1>Rel<span>Net</span></h1>
+  <div class="yeartabs" id="yeartabs"></div>
+  <div class="sep"></div>
+  <div class="yeartabs" id="levelbtns"></div>
+  <div class="sep"></div>
+  <button class="toolbtn" id="btn-clear">Clear selection</button>
+  <button class="toolbtn" id="btn-copyprev">Copy from previous</button>
+  <div class="spacer"></div>
+  <button class="toolbtn" id="btn-manage">⚙ Manage</button>
+  <button class="toolbtn" id="btn-data">⇅ Import / Templates</button>
+  <button class="toolbtn blue" id="btn-analyze">📊 Analyze</button>
+  <button class="toolbtn accent" id="btn-animate">🎬 Animation render</button>
+  <button class="toolbtn" id="btn-load">Load</button>
+  <button class="toolbtn primary" id="btn-save">💾 Save</button>
+</div>
+
+<div id="main">
+  <div id="sidebar"></div>
+  <div id="graphwrap">
+    <svg id="svg"></svg>
+    <div id="linkedit">
+      <div class="who"></div>
+      <div id="linkedit-lvls"></div>
+    </div>
+  </div>
+  <div id="rightpanel">
+    <h3>Links in <span id="yearlabel"></span> (<span id="linkcount">0</span>)</h3>
+    <div id="linklist"></div>
+    <div class="hint">Click 2+ people (graph or list), then press a relationship button. 3+ people &rarr; all pairs linked &amp; tagged as one group. Click a link to edit. Drag to arrange; double-click a node to unpin.</div>
+  </div>
+</div>
+
+<div id="status">
+  <span id="selinfo">No selection</span>
+  <span id="autosave"></span>
+  <div class="legend" id="legend"></div>
+</div>
+
+<!-- save / load modal -->
+<div class="modal" id="modal">
+  <div class="modalbox" style="width:660px;">
+    <h2 id="modaltitle">Export</h2>
+    <div class="subtle" id="modalsub"></div>
+    <textarea id="modaltext" spellcheck="false"></textarea>
+    <div class="modalbtns">
+      <button class="toolbtn" id="m-copy">Copy to clipboard</button>
+      <button class="toolbtn primary" id="m-download">Download .json</button>
+      <button class="toolbtn" id="m-loadtext" style="display:none">Load this JSON</button>
+      <input type="file" id="m-file" accept=".json" style="display:none">
+      <button class="toolbtn" id="m-filebtn" style="display:none">Choose file…</button>
+      <button class="toolbtn" id="m-close" style="margin-left:auto">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- manage modal -->
+<div class="modal" id="managemodal">
+  <div class="modalbox">
+    <h2>Manage data</h2>
+    <div class="subtle">Add or edit people, organizations, relationship types and years. Changes save automatically.</div>
+    <div class="tabbar" id="manage-tabs"></div>
+    <div id="manage-body"></div>
+    <div class="modalbtns">
+      <button class="toolbtn" id="mg-close" style="margin-left:auto">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- data / import / templates modal -->
+<div class="modal" id="datamodal">
+  <div class="modalbox">
+    <h2>Import data &amp; templates</h2>
+    <div class="subtle">Don't want to type everything by hand? Download a template, fill it in a spreadsheet, then import it.</div>
+
+    <div class="section">
+      <h4>1 · People (CSV)</h4>
+      <div class="hintbox">Columns: <code>label, full_name, organization, faculty</code>. New organizations are created automatically. <code>faculty</code> = yes/no (faculty are drawn larger).
+        &nbsp;<span class="dl" id="tpl-people">⤓ Download people_template.csv</span></div>
+      <div class="ctlrow"><input type="file" id="imp-people-file" accept=".csv,text/csv"><span class="subtle">or paste below</span></div>
+      <textarea id="imp-people-text" style="height:120px" placeholder="label,full_name,organization,faculty&#10;CARTER,Dr. Alice Carter,MIT — USA,yes"></textarea>
+      <div class="modalbtns"><button class="toolbtn primary" id="imp-people-go">Import people</button></div>
+    </div>
+
+    <div class="section">
+      <h4>2 · Links (CSV)</h4>
+      <div class="hintbox">Columns: <code>year, person_a, person_b, relationship</code>. People are matched by label (or id); the relationship must be one of your type ids/labels. Missing years are added.
+        &nbsp;<span class="dl" id="tpl-links">⤓ Download links_template.csv</span></div>
+      <div class="ctlrow"><input type="file" id="imp-links-file" accept=".csv,text/csv"><span class="subtle">or paste below</span></div>
+      <textarea id="imp-links-text" style="height:120px" placeholder="year,person_a,person_b,relationship&#10;2024,CARTER,BROWN,collaboration"></textarea>
+      <div class="modalbtns"><button class="toolbtn primary" id="imp-links-go">Import links</button></div>
+    </div>
+
+    <div class="section">
+      <h4>3 · Full project (JSON)</h4>
+      <div class="hintbox">Load a complete saved project (people + links + positions + settings). This replaces everything currently loaded.
+        &nbsp;<span class="dl" id="tpl-project">⤓ Download sample_project.json</span></div>
+      <div class="ctlrow"><input type="file" id="imp-proj-file" accept=".json"><button class="toolbtn primary" id="imp-proj-go">Load project file</button></div>
+    </div>
+
+    <div class="modalbtns">
+      <button class="toolbtn" id="dm-demo">Reload demo data</button>
+      <button class="toolbtn" id="dm-clear" style="background:#7f1d1d;border-color:#7f1d1d;color:#fff">Clear all</button>
+      <button class="toolbtn" id="dm-close" style="margin-left:auto">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- analyze overlay -->
+<div class="overlay" id="analyzeov">
+  <div class="ovbar">
+    <h2>📊 Network analysis</h2>
+    <label class="cbx" style="color:var(--muted)">Focus on
+      <select id="an-focus"></select>
+    </label>
+    <label class="cbx" style="color:var(--muted)">Rank year
+      <select id="an-year"></select>
+    </label>
+    <label class="cbx" style="color:var(--muted)">by
+      <select id="an-metric">
+        <option value="closeness">closeness</option>
+        <option value="betweenness">betweenness</option>
+        <option value="eigenvector">eigenvector</option>
+        <option value="wdeg">weighted degree</option>
+        <option value="deg">degree</option>
+      </select>
+    </label>
+    <div class="spacer"></div>
+    <button class="toolbtn" id="an-close">✕ Close</button>
+  </div>
+  <div class="ovbody" id="an-body"></div>
+</div>
+
+<!-- animate overlay -->
+<div class="overlay" id="animateov">
+  <div class="ovbar">
+    <h2>🎬 Animation render</h2>
+    <div class="spacer"></div>
+    <button class="toolbtn" id="am-close">✕ Close</button>
+  </div>
+  <div class="ovbody">
+    <div id="animcanvaswrap">
+      <canvas id="animcanvas" width="900" height="640"></canvas>
+      <div style="min-width:300px; max-width:340px;">
+        <h3 style="font-size:14px;margin-bottom:10px;">Settings</h3>
+        <div class="ctlrow"><label>Size</label>
+          <select id="am-size">
+            <option value="900x640">900 × 640</option>
+            <option value="1200x800">1200 × 800 (HD)</option>
+            <option value="700x520">700 × 520 (small)</option>
+          </select>
+        </div>
+        <div class="ctlrow"><label>Hold per year (s)</label><input type="text" id="am-hold" value="2.2" style="width:64px"></div>
+        <div class="ctlrow"><label>Transition frames</label><input type="text" id="am-trans" value="16" style="width:64px"></div>
+        <div class="ctlrow"><label>Frame rate (fps)</label><input type="text" id="am-fps" value="14" style="width:64px"></div>
+        <div class="ctlrow"><label class="cbx"><input type="checkbox" id="am-labels" checked> show labels</label></div>
+        <div class="progress"><div id="am-prog"></div></div>
+        <div id="am-status" class="subtle" style="min-height:18px;">Preview shows the first year. Render produces a downloadable file.</div>
+        <div class="modalbtns">
+          <button class="toolbtn" id="am-preview">▶ Preview</button>
+          <button class="toolbtn accent" id="am-gif">⤓ Render GIF</button>
+          <button class="toolbtn" id="am-webm">⤓ Record WebM</button>
+        </div>
+        <div id="am-dl" style="margin-top:8px;"></div>
+        <div class="hintbox" style="margin-top:10px;">GIF embeds anywhere (slides, docs, web). WebM is smaller &amp; smoother for video. Rendering happens entirely in your browser.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* =======================================================================
+   RelNet — collaboration network editor / analyzer / animator
+   Single-file, no backend. Data model is fully editable & portable.
+   ======================================================================= */
+
+/* ---------- tiny DOM helper ---------- */
+function el(tag, attrs, ...kids){
+  const e = document.createElement(tag);
+  attrs = attrs || {};
+  for(const k in attrs){
+    const v = attrs[k];
+    if(v===null||v===undefined) continue;
+    if(k==='class') e.className = v;
+    else if(k==='html') e.innerHTML = v;
+    else if(k==='text') e.textContent = v;
+    else if(k.slice(0,2)==='on' && typeof v==='function') e.addEventListener(k.slice(2), v);
+    else if(k==='value') e.value = v;
+    else if(k==='checked') e.checked = !!v;
+    else e.setAttribute(k, v);
+  }
+  kids.flat().forEach(c=>{ if(c==null||c===false) return; e.append(c.nodeType?c:document.createTextNode(c)); });
+  return e;
+}
+function download(filename, text, mime){
+  const blob = new Blob([text], {type: mime||"text/plain"});
+  const a = el("a", {href: URL.createObjectURL(blob), download: filename});
+  document.body.appendChild(a); a.click(); a.remove();
+}
+function slugify(s){
+  return String(s).toLowerCase().trim().replace(/[^a-z0-9]+/g,"_").replace(/^_+|_+$/g,"") || ("n"+Math.random().toString(36).slice(2,7));
+}
+function uniqueId(base, taken){ let id=base, k=2; while(taken.has(id)){ id=base+"_"+k; k++; } return id; }
+
+/* ---------- default (demo) model: fictional international collaboration ---------- */
+function makeDemo(){
+  const orgs = {
+    mit:     {name:"MIT — USA",                  color:"#60a5fa"},
+    oxford:  {name:"Oxford — UK",                color:"#f87171"},
+    tokyo:   {name:"U. Tokyo — Japan",           color:"#a78bfa"},
+    eth:     {name:"ETH Zürich — Switzerland",   color:"#34d399"},
+    nus:     {name:"NUS — Singapore",            color:"#fbbf24"},
+    external:{name:"Independent",                color:"#9ca3af"}
+  };
+  const levels = {
+    supervision:   {label:"Supervision",    color:"#34d399", width:1.8, dash:"2,3", weight:1.5},
+    friendship:    {label:"Friendship",     color:"#94a3b8", width:1.5, dash:"5,4", weight:1.0},
+    collaboration: {label:"Collaboration",  color:"#38bdf8", width:2.5, dash:null,  weight:2.0},
+    funding:       {label:"Funding partner",color:"#f59e0b", width:4.5, dash:null,  weight:3.0}
+  };
+  const nodes = [
+    {id:"carter", label:"CARTER", org:"mit",     fac:1, full:"Dr. Alice Carter — PI, MIT"},
+    {id:"nguyen", label:"NGUYEN", org:"mit",            full:"Bao Nguyen — PhD student, MIT"},
+    {id:"brown",  label:"BROWN",  org:"oxford",  fac:1, full:"Prof. Edward Brown — Oxford"},
+    {id:"patel",  label:"PATEL",  org:"oxford",         full:"Priya Patel — DPhil student, Oxford"},
+    {id:"tanaka", label:"TANAKA", org:"tokyo",   fac:1, full:"Prof. Kenji Tanaka — University of Tokyo"},
+    {id:"sato",   label:"SATO",   org:"tokyo",          full:"Yui Sato — Master's student, University of Tokyo"},
+    {id:"meier",  label:"MEIER",  org:"eth",     fac:1, full:"Dr. Lukas Meier — ETH Zürich"},
+    {id:"lim",    label:"LIM",    org:"nus",     fac:1, full:"Prof. Wei Lim — NUS"},
+    {id:"chen",   label:"CHEN",   org:"nus",            full:"Hui Chen — PhD student, NUS"},
+    {id:"rossi",  label:"ROSSI",  org:"external",       full:"Dr. Marco Rossi — independent collaborator"}
+  ];
+  const years = ["2022","2023","2024"];
+  const L = (s,t,lvl)=>({source:s,target:t,level:lvl,group:null});
+  const y22 = [
+    L("carter","nguyen","supervision"), L("brown","patel","supervision"),
+    L("tanaka","sato","supervision"),   L("lim","chen","supervision"),
+    L("carter","brown","collaboration")
+  ];
+  const y23 = y22.concat([
+    L("carter","tanaka","collaboration"), L("brown","meier","collaboration"),
+    L("carter","lim","funding")
+  ]);
+  const y24 = y23.concat([
+    L("tanaka","meier","collaboration"), L("lim","tanaka","collaboration"),
+    L("carter","rossi","collaboration"),
+    L("nguyen","sato","friendship"), L("patel","chen","friendship"),
+    L("brown","lim","funding")
+  ]);
+  return {
+    title:"RelNet demo — international collaboration",
+    orgs, levels, nodes, years,
+    links:{ "2022":y22.map(o=>({...o})), "2023":y23.map(o=>({...o})), "2024":y24.map(o=>({...o})) },
+    positions:{}
+  };
+}
+
+/* ---------- model + state ---------- */
+const STORAGE_KEY = "relnet_v1";
+let model = makeDemo();
+let state = { year: model.years[0] };
+let selectedNodes = new Set();
+let selectedLink = null;
+let groupCounter = 1;
+
+let svg, gZoom, gLinks, gNodes, sim, nodeData=[], idMap={};
+let nodeSel, labelSel, linkSel, hitSel;
+let W=800, H=600;
+const wrap = document.getElementById("graphwrap");
+
+/* ---------- helpers on model ---------- */
+function levelOf(id){ return model.levels[id]; }
+function levelIds(){ return Object.keys(model.levels); }
+function orgIds(){ return Object.keys(model.orgs); }
+function nodeById(id){ return model.nodes.find(n=>n.id===id); }
+function curLinks(){ return model.links[state.year] || (model.links[state.year]=[]); }
+function findLink(y,s,t){ return (model.links[y]||[]).find(l=>(l.source===s&&l.target===t)||(l.source===t&&l.target===s)); }
+function sameLink(a,b){ return (a.source===b.source&&a.target===b.target)||(a.source===b.target&&a.target===b.source); }
+function takenNodeIds(){ return new Set(model.nodes.map(n=>n.id)); }
+
+/* =================== persistence =================== */
+function serialize(){
+  const pos = {};
+  nodeData.forEach(n => { pos[n.id] = [Math.round(n.x), Math.round(n.y), n.fx!=null?1:0]; });
+  return {
+    app:"RelNet", version:1,
+    title: model.title,
+    savedAt: new Date().toISOString(),
+    orgs: model.orgs,
+    levels: model.levels,
+    nodes: model.nodes.map(n=>({id:n.id,label:n.label,org:n.org,orgName:(model.orgs[n.org]||{}).name||n.org,fac:n.fac?1:0,full:n.full||""})),
+    years: model.years,
+    links: model.links,
+    positions: pos
+  };
+}
+function autosave(){
+  try{
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(serialize()));
+    document.getElementById("autosave").textContent = "autosaved " + new Date().toLocaleTimeString();
+  }catch(e){}
+}
+/* Accepts the RelNet format AND the older AsPIRE format (years map + nodes[].org). */
+function importModel(obj){
+  if(!obj || typeof obj!=="object") throw new Error("not an object");
+  const m = { title: obj.title || obj.project || "Untitled network", orgs:{}, levels:{}, nodes:[], years:[], links:{}, positions:{} };
+
+  // orgs
+  if(obj.orgs && typeof obj.orgs==="object"){ m.orgs = JSON.parse(JSON.stringify(obj.orgs)); }
+  // levels
+  if(obj.levels && !Array.isArray(obj.levels) && typeof obj.levels==="object"){
+    m.levels = JSON.parse(JSON.stringify(obj.levels));
+  }
+  // nodes
+  const palette = ["#60a5fa","#f87171","#a78bfa","#34d399","#fbbf24","#fb923c","#2dd4bf","#e879f9","#4ade80","#f472b6","#22d3ee"];
+  (obj.nodes||[]).forEach((n,i)=>{
+    const node = {id:n.id||slugify(n.label||("n"+i)), label:n.label||n.id||("N"+i), org:n.org||"external", fac:n.fac?1:0, full:n.full||""};
+    if(!m.orgs[node.org]){ m.orgs[node.org] = {name:n.orgName||node.org, color:palette[Object.keys(m.orgs).length%palette.length]}; }
+    m.nodes.push(node);
+  });
+  // years: explicit array, else keys of years/links map
+  const linkMap = obj.links && !Array.isArray(obj.links) ? obj.links : (obj.years && !Array.isArray(obj.years) ? obj.years : {});
+  if(Array.isArray(obj.years)) m.years = obj.years.slice();
+  else m.years = Object.keys(linkMap);
+  if(!m.years.length) m.years = ["Year 1"];
+  // links
+  m.years.forEach(y=>{
+    m.links[y] = (linkMap[y]||[]).map(l=>({
+      source: typeof l.source==="object"? l.source.id : l.source,
+      target: typeof l.target==="object"? l.target.id : l.target,
+      level: l.level, group: l.group||null
+    }));
+  });
+  // levels fallback: derive from link levels if none provided
+  if(!Object.keys(m.levels).length){
+    const def = makeDemo().levels; const seen = new Set();
+    m.years.forEach(y=>m.links[y].forEach(l=>seen.add(l.level)));
+    seen.forEach((lv,i)=>{ m.levels[lv] = def[lv] || {label:lv, color:["#38bdf8","#34d399","#f59e0b","#94a3b8"][Object.keys(m.levels).length%4], width:2.2, dash:null, weight:1.0}; });
+    if(!Object.keys(m.levels).length) m.levels = def;
+  }
+  // positions
+  if(obj.positions) m.positions = obj.positions;
+  // drop links referencing missing nodes / levels
+  const nset = new Set(m.nodes.map(n=>n.id));
+  m.years.forEach(y=>{ m.links[y] = m.links[y].filter(l=>nset.has(l.source)&&nset.has(l.target)&&m.levels[l.level]); });
+  return m;
+}
+function loadModel(obj){
+  model = importModel(obj);
+  if(!model.years.includes(state.year)) state.year = model.years[0];
+  selectedNodes.clear(); selectedLink=null;
+  rebuildAll(); autosave();
+}
+
+/* =================== graph build / rebuild =================== */
+function buildGraph(){
+  svg = d3.select("#svg");
+  svg.selectAll("*").remove();
+  W = wrap.clientWidth || 800; H = wrap.clientHeight || 600;
+  gZoom = svg.append("g"); gLinks = gZoom.append("g"); gNodes = gZoom.append("g");
+  svg.call(d3.zoom().scaleExtent([0.3,3]).filter(ev=>ev.type==="wheel"||ev.target===svg.node())
+    .on("zoom", ev=>gZoom.attr("transform", ev.transform)));
+
+  // node data (preserve positions by id)
+  const prev = {}; nodeData.forEach(n=>prev[n.id]=n);
+  nodeData = model.nodes.map(n=>{
+    const o = Object.assign({}, n);
+    const saved = model.positions[n.id];
+    if(prev[n.id]){ o.x=prev[n.id].x; o.y=prev[n.id].y; }
+    else if(saved){ o.x=saved[0]; o.y=saved[1]; }
+    return o;
+  });
+  idMap = {}; nodeData.forEach(n=>idMap[n.id]=n);
+  // initial circular cluster by org for any unplaced node
+  const oks = orgIds();
+  nodeData.forEach(n=>{
+    if(n.x==null||n.y==null){
+      const k = Math.max(0, oks.indexOf(n.org));
+      const a = (k/Math.max(1,oks.length))*2*Math.PI;
+      n.x = W/2 + Math.cos(a)*Math.min(W,H)*0.32 + (Math.random()-0.5)*60;
+      n.y = H/2 + Math.sin(a)*Math.min(W,H)*0.32 + (Math.random()-0.5)*60;
+    }
+  });
+
+  sim = d3.forceSimulation(nodeData)
+    .force("charge", d3.forceManyBody().strength(-220).distanceMax(280))
+    .force("center", d3.forceCenter(W/2, H/2))
+    .force("x", d3.forceX(W/2).strength(0.06))
+    .force("y", d3.forceY(H/2).strength(0.06))
+    .force("collide", d3.forceCollide(d=>d.fac?46:36))
+    .force("link", d3.forceLink([]).id(d=>d.id)
+        .distance(l=>l.level==="supervision"?55:l.level==="funding"?80:l.level==="collaboration"?95:130)
+        .strength(0.7))
+    .on("tick", tick);
+
+  nodeSel = gNodes.selectAll("circle").data(nodeData, d=>d.id).enter().append("circle")
+    .attr("r", d=>d.fac?18:9)
+    .attr("fill", d=>(model.orgs[d.org]||{color:"#9ca3af"}).color)
+    .attr("stroke-dasharray", d=>d.org==="external"?"3,2":null)
+    .style("cursor","pointer")
+    .call(d3.drag()
+      .on("start",(ev,d)=>{ if(!ev.active) sim.alphaTarget(0.2).restart(); d.fx=d.x; d.fy=d.y; })
+      .on("drag",(ev,d)=>{ d.fx=ev.x; d.fy=ev.y; })
+      .on("end",(ev,d)=>{ if(!ev.active) sim.alphaTarget(0); d.fx=null; d.fy=null; sim.alpha(0.3).restart(); autosave(); }))
+    .on("click",(ev,d)=>{ ev.stopPropagation(); toggleNode(d.id); })
+    .on("dblclick",(ev,d)=>{ ev.stopPropagation(); d.fx=null; d.fy=null; sim.alpha(0.3).restart(); });
+  nodeSel.append("title").text(d=>d.full||d.label);
+
+  labelSel = gNodes.selectAll("text").data(nodeData, d=>d.id).enter().append("text")
+    .attr("class", d=>"nodelabel"+(d.fac?" fac":"")).text(d=>d.label);
+
+  svg.on("click", ()=>{ hideLinkEdit(); selectedLink=null; refresh(); });
+}
+
+function refresh(){
+  const links = curLinks()
+    .filter(l=>idMap[l.source] && idMap[l.target] && levelOf(l.level))
+    .map(l=>({ key:l.source+"|"+l.target, sid:l.source, tid:l.target,
+               source:idMap[l.source], target:idMap[l.target], level:l.level, group:l.group||null }));
+
+  linkSel = gLinks.selectAll("line.vis").data(links, d=>d.key);
+  linkSel.exit().remove();
+  linkSel = linkSel.enter().append("line").attr("class","vis").merge(linkSel)
+    .attr("stroke", l => (selectedLink && sameLink({source:l.sid,target:l.tid},selectedLink)) ? "#fbbf24" : levelOf(l.level).color)
+    .attr("stroke-width", l=>levelOf(l.level).width)
+    .attr("stroke-dasharray", l=>levelOf(l.level).dash);
+
+  hitSel = gLinks.selectAll("line.hit").data(links, d=>d.key);
+  hitSel.exit().remove();
+  hitSel = hitSel.enter().append("line").attr("class","hit")
+    .attr("stroke","transparent").attr("stroke-width",14).style("cursor","pointer")
+    .merge(hitSel).on("click",(ev,l)=>{ ev.stopPropagation(); selectLink(l, ev); });
+
+  styleNodeSelection();
+  sim.force("link").links(links);
+  sim.alpha(0.35).restart();
+
+  renderLinkList();
+  document.getElementById("yearlabel").textContent = state.year;
+  document.getElementById("linkcount").textContent = curLinks().length;
+}
+
+function tick(){
+  if(linkSel) linkSel.attr("x1",l=>l.source.x).attr("y1",l=>l.source.y).attr("x2",l=>l.target.x).attr("y2",l=>l.target.y);
+  if(hitSel)  hitSel .attr("x1",l=>l.source.x).attr("y1",l=>l.source.y).attr("x2",l=>l.target.x).attr("y2",l=>l.target.y);
+  if(nodeSel) nodeSel.attr("cx",d=>d.x).attr("cy",d=>d.y);
+  if(labelSel)labelSel.attr("x",d=>d.x).attr("y",d=>d.y+(d.fac?34:24));
+}
+function styleNodeSelection(){
+  if(!nodeSel) return;
+  nodeSel.attr("stroke", d=>selectedNodes.has(d.id)?"#fbbf24":(d.org==="external"?"#cbd5e1":"#0f172a"))
+         .attr("stroke-width", d=>selectedNodes.has(d.id)?3.5:1.5);
+}
+
+/* rebuild everything after a structural (model) change */
+function rebuildAll(){
+  if(!model.years.includes(state.year)) state.year = model.years[0]||"Year 1";
+  buildGraph();
+  buildSidebar();
+  renderYearTabs();
+  renderLevelButtons();
+  renderLegend();
+  refresh();
+  updateStatus();
+}
+
+/* =================== selection & linking =================== */
+function toggleNode(id){
+  hideLinkEdit();
+  if(selectedNodes.has(id)) selectedNodes.delete(id); else selectedNodes.add(id);
+  styleNodeSelection(); updateSidebarSel(); updateStatus();
+}
+function clearSelection(){
+  selectedNodes.clear(); selectedLink=null; hideLinkEdit();
+  styleNodeSelection(); updateSidebarSel(); updateStatus(); refresh();
+}
+function updateStatus(){
+  const e = document.getElementById("selinfo");
+  if(selectedNodes.size===0) e.textContent = "No selection — click people to select";
+  else e.textContent = "Selected ("+selectedNodes.size+"): " + [...selectedNodes].map(id=>(nodeById(id)||{}).label||id).join(", ");
+}
+function flashStatus(msg){
+  const e = document.getElementById("selinfo"); e.textContent = "⚠ "+msg; setTimeout(updateStatus, 1800);
+}
+function applyLevel(level){
+  if(selectedLink){
+    const l = findLink(state.year, selectedLink.source, selectedLink.target);
+    if(l) l.level = level;
+    selectedLink=null; hideLinkEdit(); refresh(); autosave(); return;
+  }
+  if(selectedNodes.size<2){ flashStatus("Select at least 2 people first"); return; }
+  const ids = [...selectedNodes];
+  const group = ids.length>=3 ? "G"+(groupCounter++) : null;
+  for(let i=0;i<ids.length;i++) for(let j=i+1;j<ids.length;j++){
+    const ex = findLink(state.year, ids[i], ids[j]);
+    if(ex){ ex.level=level; if(group) ex.group=group; }
+    else curLinks().push({source:ids[i], target:ids[j], level, group});
+  }
+  selectedNodes.clear(); styleNodeSelection(); updateSidebarSel(); updateStatus();
+  refresh(); autosave();
+}
+
+/* link edit popup */
+const linkedit = document.getElementById("linkedit");
+function selectLink(l, ev){
+  const s = l.sid||l.source, t = l.tid||l.target;
+  selectedLink = {source:s, target:t};
+  refresh();
+  const A=(nodeById(s)||{}).label||s, B=(nodeById(t)||{}).label||t;
+  const cur = findLink(state.year, s, t);
+  linkedit.querySelector(".who").textContent = A+" — "+B+"  ("+(levelOf(cur.level)||{label:cur.level}).label+(cur.group?", "+cur.group:"")+")";
+  // build level buttons fresh (types may have changed)
+  const box = document.getElementById("linkedit-lvls"); box.innerHTML="";
+  levelIds().forEach(id=>{
+    const lv = model.levels[id];
+    box.appendChild(el("button",{class:"lvlbtn",style:"background:"+lv.color+";margin:2px",onclick:()=>applyLevel(id)}, lv.label));
+  });
+  box.appendChild(el("button",{class:"del2",onclick:()=>{
+    curLinks().splice(0, curLinks().length, ...curLinks().filter(x=>!sameLink(x,selectedLink)));
+    selectedLink=null; hideLinkEdit(); refresh(); autosave();
+  }}, "Delete"));
+  const r = wrap.getBoundingClientRect();
+  linkedit.style.left = Math.min(ev.clientX-r.left+10, r.width-230)+"px";
+  linkedit.style.top  = Math.min(ev.clientY-r.top+10, r.height-110)+"px";
+  linkedit.style.display = "block";
+}
+function hideLinkEdit(){ linkedit.style.display="none"; }
+
+/* =================== sidebar =================== */
+function buildSidebar(){
+  const sb = document.getElementById("sidebar"); sb.innerHTML="";
+  orgIds().forEach(k=>{
+    const members = model.nodes.filter(n=>n.org===k);
+    if(!members.length) return;
+    sb.appendChild(el("h3",{}, el("span",{class:"dot",style:"background:"+model.orgs[k].color}), (model.orgs[k].name||k)));
+    members.forEach(n=>{
+      sb.appendChild(el("div",{class:"pname"+(n.fac?" fac":""),"data-id":n.id,title:n.full||n.label,
+        onclick:()=>toggleNode(n.id)},
+        el("span",{class:"dot",style:"background:"+model.orgs[k].color}), n.label));
+    });
+  });
+  updateSidebarSel();
+}
+function updateSidebarSel(){
+  document.querySelectorAll(".pname").forEach(e=>e.classList.toggle("sel", selectedNodes.has(e.getAttribute("data-id"))));
+}
+
+/* =================== link list =================== */
+function renderLinkList(){
+  const box = document.getElementById("linklist"); box.innerHTML="";
+  curLinks().forEach(l=>{
+    const A=nodeById(l.source), B=nodeById(l.target); if(!A||!B||!levelOf(l.level)) return;
+    const row = el("div",{class:"linkrow"+(selectedLink&&sameLink(l,selectedLink)?" sel":""),
+      onclick:(ev)=>selectLink(l,ev)},
+      el("span",{class:"lvl",style:"background:"+levelOf(l.level).color}),
+      A.label+" – "+B.label, l.group?el("span",{style:"color:#64748b;margin-left:4px"},l.group):null,
+      el("span",{class:"del",title:"delete",onclick:(ev)=>{ ev.stopPropagation();
+        const i=curLinks().indexOf(l); if(i>=0) curLinks().splice(i,1); refresh(); autosave(); }}, "×"));
+    box.appendChild(row);
+  });
+}
+
+/* =================== toolbar: dynamic years & levels =================== */
+function renderYearTabs(){
+  const box = document.getElementById("yeartabs"); box.innerHTML="";
+  model.years.forEach(y=>{
+    box.appendChild(el("button",{class:"yeartab"+(y===state.year?" active":""),onclick:()=>{
+      state.year=y; selectedLink=null; hideLinkEdit(); renderYearTabs(); refresh();
+    }}, y));
+  });
+  box.appendChild(el("button",{class:"yearadd",title:"Add a year",onclick:addYearPrompt}, "+"));
+}
+function renderLevelButtons(){
+  const box = document.getElementById("levelbtns"); box.innerHTML="";
+  levelIds().forEach(id=>{
+    const lv = model.levels[id];
+    box.appendChild(el("button",{class:"lvlbtn",style:"background:"+lv.color,onclick:()=>applyLevel(id)}, lv.label));
+  });
+}
+function renderLegend(){
+  const lg = document.getElementById("legend"); lg.innerHTML="";
+  levelIds().forEach(id=>{
+    const lv = model.levels[id];
+    const style = lv.dash ? ("border-top:"+Math.max(2,Math.round(lv.width))+"px "+(lv.dash.split(",")[1]>"3"?"dashed":"dotted")+" "+lv.color)
+                          : ("border-top:"+Math.max(2,Math.round(lv.width))+"px solid "+lv.color);
+    lg.appendChild(el("span",{}, el("i",{class:"lw",style}), lv.label));
+  });
+}
+function addYearPrompt(){
+  const last = model.years[model.years.length-1];
+  let suggestion = last;
+  const asNum = parseInt(last,10);
+  if(!isNaN(asNum) && String(asNum)===String(last).trim()) suggestion = String(asNum+1);
+  else suggestion = "Year "+(model.years.length+1);
+  const name = prompt("Name of the new year / time point:", suggestion);
+  if(!name) return;
+  if(model.years.includes(name)){ alert("That year already exists."); return; }
+  model.years.push(name); model.links[name]=[];
+  state.year=name; rebuildAll(); autosave();
+}
+
+document.getElementById("btn-clear").addEventListener("click", clearSelection);
+document.getElementById("btn-copyprev").addEventListener("click", ()=>{
+  const idx = model.years.indexOf(state.year);
+  if(idx<=0){ flashStatus("No previous year to copy from"); return; }
+  const prev = model.years[idx-1]; let added=0;
+  (model.links[prev]||[]).forEach(l=>{ if(!findLink(state.year,l.source,l.target)){ curLinks().push({...l}); added++; } });
+  flashStatus("Copied "+added+" links from "+prev);
+  refresh(); autosave();
+});
+
+/* =================== save / load modal =================== */
+const modal=document.getElementById("modal"), mtext=document.getElementById("modaltext");
+let modalMode="save";
+function openModal(mode){
+  modalMode=mode;
+  document.getElementById("modaltitle").textContent = mode==="save"?"Save / export project (JSON)":"Load project from JSON";
+  document.getElementById("modalsub").textContent = mode==="save"
+    ? "This is your whole project. Download it to keep a copy or share it."
+    : "Paste a previously saved JSON project, or choose a file.";
+  document.getElementById("m-copy").style.display = mode==="save"?"":"none";
+  document.getElementById("m-download").style.display = mode==="save"?"":"none";
+  document.getElementById("m-loadtext").style.display = mode==="load"?"":"none";
+  document.getElementById("m-filebtn").style.display = mode==="load"?"":"none";
+  mtext.value = mode==="save"? JSON.stringify(serialize(),null,1) : "";
+  mtext.placeholder = mode==="load"? "Paste a saved JSON project here, or choose a file…" : "";
+  modal.classList.add("open");
+}
+document.getElementById("btn-save").addEventListener("click",()=>openModal("save"));
+document.getElementById("btn-load").addEventListener("click",()=>openModal("load"));
+document.getElementById("m-close").addEventListener("click",()=>modal.classList.remove("open"));
+document.getElementById("m-copy").addEventListener("click",()=>{ mtext.select(); try{document.execCommand("copy");}catch(e){} if(navigator.clipboard) navigator.clipboard.writeText(mtext.value); });
+document.getElementById("m-download").addEventListener("click",()=>download((slugify(model.title)||"relnet")+"_project.json", mtext.value, "application/json"));
+document.getElementById("m-loadtext").addEventListener("click",()=>{ try{ loadModel(JSON.parse(mtext.value)); modal.classList.remove("open"); }catch(e){ alert("Could not parse JSON: "+e.message); } });
+document.getElementById("m-filebtn").addEventListener("click",()=>document.getElementById("m-file").click());
+document.getElementById("m-file").addEventListener("change",(ev)=>{ const f=ev.target.files[0]; if(!f) return; const r=new FileReader(); r.onload=()=>{ mtext.value=r.result; }; r.readAsText(f); });
+
+/* =================== MANAGE modal =================== */
+const managemodal=document.getElementById("managemodal");
+let manageTab="people";
+document.getElementById("btn-manage").addEventListener("click",()=>{ manageTab="people"; renderManage(); managemodal.classList.add("open"); });
+document.getElementById("mg-close").addEventListener("click",()=>managemodal.classList.remove("open"));
+function renderManage(){
+  const tabs=document.getElementById("manage-tabs"); tabs.innerHTML="";
+  [["people","People"],["orgs","Organizations"],["levels","Relationship types"],["years","Years"]].forEach(([k,lbl])=>{
+    tabs.appendChild(el("button",{class:"tab"+(manageTab===k?" active":""),onclick:()=>{ manageTab=k; renderManage(); }}, lbl));
+  });
+  const body=document.getElementById("manage-body"); body.innerHTML="";
+  if(manageTab==="people") body.appendChild(renderPeopleTab());
+  else if(manageTab==="orgs") body.appendChild(renderOrgsTab());
+  else if(manageTab==="levels") body.appendChild(renderLevelsTab());
+  else body.appendChild(renderYearsTab());
+}
+function commit(rebuild){ if(rebuild) rebuildAll(); else { renderLegend(); renderLevelButtons(); refresh(); } autosave(); renderManage(); }
+
+function renderPeopleTab(){
+  const tbl = el("table",{class:"grid"});
+  tbl.appendChild(el("tr",{},
+    el("th",{},"Label"), el("th",{},"Full name / role"), el("th",{},"Organization"), el("th",{},"Faculty"), el("th",{},"")));
+  model.nodes.forEach(n=>{
+    const orgSel = el("select",{onchange:e=>{ n.org=e.target.value; commit(true); }});
+    orgIds().forEach(k=>orgSel.appendChild(el("option",{value:k, ...(k===n.org?{selected:"selected"}:{})}, model.orgs[k].name||k)));
+    tbl.appendChild(el("tr",{},
+      el("td",{}, el("input",{type:"text",value:n.label,onchange:e=>{ n.label=e.target.value; commit(true); }})),
+      el("td",{}, el("input",{type:"text",value:n.full||"",onchange:e=>{ n.full=e.target.value; commit(false); }})),
+      el("td",{}, orgSel),
+      el("td",{style:"text-align:center"}, el("input",{type:"checkbox",checked:!!n.fac,onchange:e=>{ n.fac=e.target.checked?1:0; commit(true); }})),
+      el("td",{style:"text-align:center"}, el("span",{class:"rowdel",title:"delete person",onclick:()=>{
+        if(!confirm("Delete "+n.label+"? Their links will be removed too.")) return;
+        model.nodes = model.nodes.filter(x=>x!==n);
+        model.years.forEach(y=>{ model.links[y]=model.links[y].filter(l=>l.source!==n.id&&l.target!==n.id); });
+        commit(true);
+      }}, "✕"))
+    ));
+  });
+  const nl=el("input",{type:"text",placeholder:"Label (e.g. SMITH)",style:"width:150px"});
+  const nf=el("input",{type:"text",placeholder:"Full name / role",style:"width:200px"});
+  const no=el("select",{}); orgIds().forEach(k=>no.appendChild(el("option",{value:k}, model.orgs[k].name||k)));
+  const nfac=el("input",{type:"checkbox"});
+  const add=el("button",{class:"toolbtn primary",onclick:()=>{
+    if(!nl.value.trim()){ alert("Enter a label"); return; }
+    const id=uniqueId(slugify(nl.value), takenNodeIds());
+    model.nodes.push({id,label:nl.value.trim(),org:no.value||orgIds()[0],fac:nfac.checked?1:0,full:nf.value.trim()});
+    commit(true);
+  }}, "+ Add person");
+  return el("div",{}, tbl, el("div",{class:"miniadd"}, nl, nf, no, el("label",{class:"cbx"}, nfac, "faculty"), add));
+}
+
+function renderOrgsTab(){
+  const tbl=el("table",{class:"grid"});
+  tbl.appendChild(el("tr",{}, el("th",{},"Name"), el("th",{},"Color"), el("th",{},"Members"), el("th",{},"")));
+  orgIds().forEach(k=>{
+    const count=model.nodes.filter(n=>n.org===k).length;
+    tbl.appendChild(el("tr",{},
+      el("td",{}, el("input",{type:"text",value:model.orgs[k].name,onchange:e=>{ model.orgs[k].name=e.target.value; commit(true); }})),
+      el("td",{}, el("input",{type:"color",value:model.orgs[k].color,onchange:e=>{ model.orgs[k].color=e.target.value; commit(true); }})),
+      el("td",{}, String(count)),
+      el("td",{style:"text-align:center"}, el("span",{class:"rowdel",onclick:()=>{
+        if(count){ alert("Move or delete its "+count+" member(s) first."); return; }
+        delete model.orgs[k]; commit(true);
+      }}, "✕"))
+    ));
+  });
+  const nn=el("input",{type:"text",placeholder:"Organization name",style:"width:220px"});
+  const nc=el("input",{type:"color",value:"#38bdf8"});
+  const add=el("button",{class:"toolbtn primary",onclick:()=>{
+    if(!nn.value.trim()){ alert("Enter a name"); return; }
+    const id=uniqueId(slugify(nn.value), new Set(orgIds()));
+    model.orgs[id]={name:nn.value.trim(),color:nc.value}; commit(true);
+  }}, "+ Add organization");
+  return el("div",{}, tbl, el("div",{class:"miniadd"}, nn, nc, add));
+}
+
+function renderLevelsTab(){
+  const tbl=el("table",{class:"grid"});
+  tbl.appendChild(el("tr",{}, el("th",{},"Label"), el("th",{},"Color"), el("th",{},"Width"), el("th",{},"Style"), el("th",{},"Weight"), el("th",{},"")));
+  levelIds().forEach(id=>{
+    const lv=model.levels[id];
+    const styleSel=el("select",{onchange:e=>{ lv.dash = e.target.value==="solid"?null:(e.target.value==="dashed"?"5,4":"2,3"); commit(false); }});
+    const cur = !lv.dash?"solid":(lv.dash.split(",")[1]>"3"?"dashed":"dotted");
+    [["solid","solid"],["dashed","dashed"],["dotted","dotted"]].forEach(([v,t])=>styleSel.appendChild(el("option",{value:v, ...(v===cur?{selected:"selected"}:{})}, t)));
+    tbl.appendChild(el("tr",{},
+      el("td",{}, el("input",{type:"text",value:lv.label,onchange:e=>{ lv.label=e.target.value; commit(false); }})),
+      el("td",{}, el("input",{type:"color",value:lv.color,onchange:e=>{ lv.color=e.target.value; commit(false); }})),
+      el("td",{}, el("input",{type:"text",value:lv.width,style:"width:48px",onchange:e=>{ lv.width=parseFloat(e.target.value)||1.5; commit(false); }})),
+      el("td",{}, styleSel),
+      el("td",{}, el("input",{type:"text",value:lv.weight!=null?lv.weight:1,style:"width:48px",title:"used for analysis",onchange:e=>{ lv.weight=parseFloat(e.target.value)||1; commit(false); }})),
+      el("td",{style:"text-align:center"}, el("span",{class:"rowdel",onclick:()=>{
+        if(levelIds().length<=1){ alert("Keep at least one type."); return; }
+        let used=0; model.years.forEach(y=>used+=model.links[y].filter(l=>l.level===id).length);
+        if(used && !confirm(used+" link(s) use this type and will be deleted. Continue?")) return;
+        delete model.levels[id];
+        model.years.forEach(y=>{ model.links[y]=model.links[y].filter(l=>l.level!==id); });
+        commit(false);
+      }}, "✕"))
+    ));
+  });
+  const nl=el("input",{type:"text",placeholder:"Type label",style:"width:160px"});
+  const nc=el("input",{type:"color",value:"#f472b6"});
+  const add=el("button",{class:"toolbtn primary",onclick:()=>{
+    if(!nl.value.trim()){ alert("Enter a label"); return; }
+    const id=uniqueId(slugify(nl.value), new Set(levelIds()));
+    model.levels[id]={label:nl.value.trim(),color:nc.value,width:2.2,dash:null,weight:1.0}; commit(false);
+  }}, "+ Add type");
+  return el("div",{}, tbl, el("div",{class:"miniadd"}, nl, nc, add));
+}
+
+function renderYearsTab(){
+  const tbl=el("table",{class:"grid"});
+  tbl.appendChild(el("tr",{}, el("th",{},"#"), el("th",{},"Name"), el("th",{},"Links"), el("th",{},"Order"), el("th",{},"")));
+  model.years.forEach((y,i)=>{
+    tbl.appendChild(el("tr",{},
+      el("td",{}, String(i+1)),
+      el("td",{}, el("input",{type:"text",value:y,onchange:e=>{
+        const nn=e.target.value.trim(); if(!nn||nn===y) return;
+        if(model.years.includes(nn)){ alert("Year already exists"); e.target.value=y; return; }
+        model.links[nn]=model.links[y]; delete model.links[y];
+        model.years[i]=nn; if(state.year===y) state.year=nn; commit(true);
+      }})),
+      el("td",{}, String((model.links[y]||[]).length)),
+      el("td",{},
+        el("button",{class:"toolbtn",style:"padding:2px 8px",onclick:()=>{ if(i>0){ model.years.splice(i,1); model.years.splice(i-1,0,y); commit(true);} }}, "▲"),
+        " ",
+        el("button",{class:"toolbtn",style:"padding:2px 8px",onclick:()=>{ if(i<model.years.length-1){ model.years.splice(i,1); model.years.splice(i+1,0,y); commit(true);} }}, "▼")),
+      el("td",{style:"text-align:center"}, el("span",{class:"rowdel",onclick:()=>{
+        if(model.years.length<=1){ alert("Keep at least one year."); return; }
+        if(!confirm("Delete year "+y+" and its links?")) return;
+        delete model.links[y]; model.years=model.years.filter(x=>x!==y);
+        if(state.year===y) state.year=model.years[0]; commit(true);
+      }}, "✕"))
+    ));
+  });
+  const ny=el("input",{type:"text",placeholder:"New year name",style:"width:160px"});
+  const add=el("button",{class:"toolbtn primary",onclick:()=>{
+    const nn=ny.value.trim(); if(!nn){ alert("Enter a name"); return; }
+    if(model.years.includes(nn)){ alert("Year already exists"); return; }
+    model.years.push(nn); model.links[nn]=[]; commit(true);
+  }}, "+ Add year");
+  return el("div",{}, tbl, el("div",{class:"miniadd"}, ny, add),
+    el("div",{class:"hint"}, "Tip: use “Copy from previous” in the toolbar to carry a year's links forward."));
+}
+
+/* =================== DATA modal: import + templates =================== */
+const datamodal=document.getElementById("datamodal");
+document.getElementById("btn-data").addEventListener("click",()=>datamodal.classList.add("open"));
+document.getElementById("dm-close").addEventListener("click",()=>datamodal.classList.remove("open"));
+
+/* CSV parser */
+function parseCSV(text){
+  const rows=[]; let i=0, field="", row=[], inQ=false;
+  while(i<text.length){
+    const c=text[i];
+    if(inQ){ if(c==='"'){ if(text[i+1]==='"'){ field+='"'; i++; } else inQ=false; } else field+=c; }
+    else{
+      if(c==='"') inQ=true;
+      else if(c===',') { row.push(field); field=""; }
+      else if(c==='\n'){ row.push(field); rows.push(row); row=[]; field=""; }
+      else if(c==='\r'){}
+      else field+=c;
+    }
+    i++;
+  }
+  if(field.length||row.length){ row.push(field); rows.push(row); }
+  return rows;
+}
+function csvToObjects(text){
+  const rows=parseCSV(text).filter(r=>r.some(c=>(c||"").trim()!==""));
+  if(rows.length<1) return [];
+  const head=rows[0].map(h=>h.trim().toLowerCase());
+  return rows.slice(1).map(r=>{ const o={}; head.forEach((h,k)=>o[h]=(r[k]||"").trim()); return o; });
+}
+function truthy(v){ v=(v||"").toLowerCase(); return v==="1"||v==="yes"||v==="y"||v==="true"||v==="fac"||v==="faculty"; }
+function findNodeByLabelOrId(s){
+  s=(s||"").trim(); if(!s) return null;
+  return model.nodes.find(n=>n.id===s) || model.nodes.find(n=>n.label.toLowerCase()===s.toLowerCase()) || null;
+}
+function orgIdByName(name){
+  name=(name||"").trim(); if(!name) return null;
+  for(const k of orgIds()) if((model.orgs[k].name||"").toLowerCase()===name.toLowerCase() || k===name) return k;
+  return null;
+}
+const PALETTE=["#60a5fa","#f87171","#a78bfa","#34d399","#fbbf24","#fb923c","#2dd4bf","#e879f9","#4ade80","#f472b6","#22d3ee"];
+
+function importPeople(text){
+  const objs=csvToObjects(text);
+  if(!objs.length){ alert("No rows found. Check your CSV has a header row."); return; }
+  let added=0;
+  objs.forEach(o=>{
+    const label=o.label||o.name||o.person; if(!label) return;
+    const orgName=o.organization||o.org||o.institution||"Independent";
+    let oid=orgIdByName(orgName);
+    if(!oid){ oid=uniqueId(slugify(orgName), new Set(orgIds())); model.orgs[oid]={name:orgName,color:PALETTE[Object.keys(model.orgs).length%PALETTE.length]}; }
+    const id=uniqueId(slugify(label), takenNodeIds());
+    model.nodes.push({id,label:label.trim(),org:oid,fac:truthy(o.faculty||o.fac||o.is_faculty)?1:0,full:(o.full_name||o.full||o.role||"").trim()});
+    added++;
+  });
+  rebuildAll(); autosave();
+  flashStatus("Imported "+added+" people"); datamodal.classList.remove("open");
+}
+function importLinks(text){
+  const objs=csvToObjects(text);
+  if(!objs.length){ alert("No rows found. Check your CSV has a header row."); return; }
+  let added=0, skipped=0;
+  objs.forEach(o=>{
+    const y=o.year||o.time||o.period; const a=findNodeByLabelOrId(o.person_a||o.a||o.source);
+    const b=findNodeByLabelOrId(o.person_b||o.b||o.target);
+    let lvl=(o.relationship||o.level||o.type||"").trim();
+    if(!model.levels[lvl]){ const byLabel=levelIds().find(id=>model.levels[id].label.toLowerCase()===lvl.toLowerCase()); lvl=byLabel||levelIds()[0]; }
+    if(!y||!a||!b){ skipped++; return; }
+    if(!model.years.includes(y)){ model.years.push(y); model.links[y]=[]; }
+    if(!findLink(y,a.id,b.id)){ model.links[y].push({source:a.id,target:b.id,level:lvl,group:null}); added++; }
+  });
+  rebuildAll(); autosave();
+  flashStatus("Imported "+added+" links"+(skipped?(" ("+skipped+" skipped)"):"")); datamodal.classList.remove("open");
+}
+document.getElementById("imp-people-go").addEventListener("click",()=>{
+  const f=document.getElementById("imp-people-file").files[0];
+  if(f){ const r=new FileReader(); r.onload=()=>importPeople(r.result); r.readAsText(f); }
+  else importPeople(document.getElementById("imp-people-text").value);
+});
+document.getElementById("imp-links-go").addEventListener("click",()=>{
+  const f=document.getElementById("imp-links-file").files[0];
+  if(f){ const r=new FileReader(); r.onload=()=>importLinks(r.result); r.readAsText(f); }
+  else importLinks(document.getElementById("imp-links-text").value);
+});
+document.getElementById("imp-proj-go").addEventListener("click",()=>{
+  const f=document.getElementById("imp-proj-file").files[0];
+  if(!f){ alert("Choose a .json project file first."); return; }
+  const r=new FileReader(); r.onload=()=>{ try{ loadModel(JSON.parse(r.result)); datamodal.classList.remove("open"); }catch(e){ alert("Could not load: "+e.message); } }; r.readAsText(f);
+});
+/* template downloads */
+document.getElementById("tpl-people").addEventListener("click",()=>download("people_template.csv",
+  "label,full_name,organization,faculty\n"+
+  "CARTER,Dr. Alice Carter,MIT — USA,yes\n"+
+  "NGUYEN,Bao Nguyen,MIT — USA,no\n"+
+  "BROWN,Prof. Edward Brown,Oxford — UK,yes\n"+
+  "PATEL,Priya Patel,Oxford — UK,no\n","text/csv"));
+document.getElementById("tpl-links").addEventListener("click",()=>download("links_template.csv",
+  "year,person_a,person_b,relationship\n"+
+  "2022,CARTER,NGUYEN,supervision\n"+
+  "2022,CARTER,BROWN,collaboration\n"+
+  "2023,CARTER,LIM,funding\n"+
+  "2024,NGUYEN,SATO,friendship\n","text/csv"));
+document.getElementById("tpl-project").addEventListener("click",()=>download("sample_project.json", JSON.stringify((function(){
+  const d=makeDemo(); const m={app:"RelNet",version:1,title:d.title,savedAt:new Date().toISOString(),orgs:d.orgs,levels:d.levels,
+    nodes:d.nodes.map(n=>({id:n.id,label:n.label,org:n.org,orgName:d.orgs[n.org].name,fac:n.fac?1:0,full:n.full})),
+    years:d.years,links:d.links,positions:{}}; return m; })(),null,1), "application/json"));
+
+document.getElementById("dm-demo").addEventListener("click",()=>{ if(confirm("Replace everything with the demo dataset?")){ loadModel((function(){const d=makeDemo();return {app:"RelNet",title:d.title,orgs:d.orgs,levels:d.levels,nodes:d.nodes,years:d.years,links:d.links,positions:{}};})()); datamodal.classList.remove("open"); } });
+document.getElementById("dm-clear").addEventListener("click",()=>{ if(confirm("Clear all people and links and start from scratch?")){
+  model={title:"Untitled network",orgs:{external:{name:"Independent",color:"#9ca3af"}},levels:makeDemo().levels,nodes:[],years:["Year 1"],links:{"Year 1":[]},positions:{}};
+  state.year="Year 1"; selectedNodes.clear(); selectedLink=null; rebuildAll(); autosave(); datamodal.classList.remove("open");
+} });
+
+/* =================== ANALYSIS (centrality) =================== */
+function buildGraphData(year){
+  const ids=new Set(), adj={};
+  const links=(model.links[year]||[]).filter(l=>idMap[l.source]&&idMap[l.target]&&model.levels[l.level]);
+  links.forEach(l=>{
+    const w=(model.levels[l.level].weight!=null?model.levels[l.level].weight:1);
+    ids.add(l.source); ids.add(l.target);
+    (adj[l.source]=adj[l.source]||[]).push({to:l.target,w});
+    (adj[l.target]=adj[l.target]||[]).push({to:l.source,w});
+  });
+  return {ids:[...ids], adj, links};
+}
+function dijkstra(adj, ids, src){
+  const dist={}, sigma={}, prevs={};
+  ids.forEach(v=>{ dist[v]=Infinity; sigma[v]=0; prevs[v]=[]; });
+  dist[src]=0; sigma[src]=1;
+  const visited=new Set(); const order=[];
+  while(visited.size<ids.length){
+    let u=null, best=Infinity;
+    for(const v of ids){ if(!visited.has(v) && dist[v]<best){ best=dist[v]; u=v; } }
+    if(u===null) break;
+    visited.add(u); order.push(u);
+    (adj[u]||[]).forEach(({to,w})=>{
+      const nd=dist[u]+1/w;
+      if(nd<dist[to]-1e-12){ dist[to]=nd; sigma[to]=sigma[u]; prevs[to]=[u]; }
+      else if(Math.abs(nd-dist[to])<=1e-12){ sigma[to]+=sigma[u]; prevs[to].push(u); }
+    });
+  }
+  return {dist, sigma, prevs, order};
+}
+function computeMetrics(year){
+  const {ids, adj} = buildGraphData(year);
+  const N=ids.length;
+  const deg={}, wdeg={}, closeness={}, betweenness={};
+  let eigenvector={};
+  ids.forEach(v=>{ deg[v]=(adj[v]||[]).length; wdeg[v]=(adj[v]||[]).reduce((s,e)=>s+e.w,0); betweenness[v]=0; });
+  // closeness (Wasserman-Faust improved, matches networkx default)
+  ids.forEach(s=>{
+    const {dist}=dijkstra(adj, ids, s);
+    let tot=0, reach=0;
+    ids.forEach(v=>{ if(v!==s && dist[v]<Infinity){ tot+=dist[v]; reach++; } });
+    closeness[s] = (tot>0 && N>1) ? (reach/tot)*(reach/(N-1)) : 0;
+  });
+  // betweenness (Brandes, weighted) + normalize undirected
+  ids.forEach(s=>{
+    const {sigma, prevs, order}=dijkstra(adj, ids, s);
+    const delta={}; ids.forEach(v=>delta[v]=0);
+    for(let i=order.length-1;i>=0;i--){ const w=order[i];
+      prevs[w].forEach(v=>{ delta[v] += (sigma[v]/sigma[w])*(1+delta[w]); });
+      if(w!==s) betweenness[w]+=delta[w];
+    }
+  });
+  if(N>2){ const scale=1/((N-1)*(N-2)); ids.forEach(v=>betweenness[v]*=scale); }
+  // eigenvector (power iteration, L2-normalized, matches networkx)
+  let x={}; ids.forEach(v=>x[v]=1/Math.max(1,Math.sqrt(N)));
+  if(N>0){
+    for(let it=0; it<1000; it++){
+      const xl=x; x={}; ids.forEach(v=>x[v]=xl[v]);
+      ids.forEach(v=>{ (adj[v]||[]).forEach(({to,w})=>{ x[to]+=xl[v]*w; }); });
+      let norm=Math.sqrt(ids.reduce((s,v)=>s+x[v]*x[v],0))||1;
+      ids.forEach(v=>x[v]/=norm);
+      let err=ids.reduce((s,v)=>s+Math.abs(x[v]-xl[v]),0);
+      if(err < N*1e-6) break;
+    }
+  }
+  eigenvector=x;
+  const m = Object.values(deg).reduce((a,b)=>a+b,0)/2;
+  const density = N>1 ? (2*m)/(N*(N-1)) : 0;
+  return {ids, N, m, density, deg, wdeg, closeness, betweenness, eigenvector};
+}
+function rankOf(metricMap, ids, id){
+  const sorted=[...ids].sort((a,b)=>metricMap[b]-metricMap[a]);
+  return sorted.indexOf(id)+1;
+}
+function focalTiesByLevel(year, id){
+  const out={}; levelIds().forEach(l=>out[l]=0);
+  (model.links[year]||[]).forEach(l=>{ if((l.source===id||l.target===id)&&out[l.level]!=null) out[l.level]++; });
+  return out;
+}
+function focalOrgsReached(year, id){
+  const {adj}=buildGraphData(year); const set=new Set();
+  (adj[id]||[]).forEach(({to})=>{ const n=nodeById(to); if(n) set.add(n.org); });
+  return set;
+}
+
+/* ---- tiny SVG charting (no extra deps) ---- */
+function svgEl(tag, attrs){ const e=document.createElementNS("http://www.w3.org/2000/svg",tag); for(const k in attrs) e.setAttribute(k,attrs[k]); return e; }
+function chartFrame(w,h){ const s=svgEl("svg",{viewBox:"0 0 "+w+" "+h,width:"100%",height:h}); return s; }
+function stackedBarChart(years, seriesOrder, dataByYear, colors, labels){
+  const W=Math.max(300, years.length*70+60), H=220, PAD=34, BOT=28;
+  const s=chartFrame(W,H);
+  let max=1; years.forEach(y=>{ const t=seriesOrder.reduce((a,k)=>a+(dataByYear[y][k]||0),0); if(t>max) max=t; });
+  const x=i=>PAD + i*((W-PAD-10)/years.length) + 6;
+  const bw=(W-PAD-10)/years.length - 14;
+  const yy=v=>H-BOT - v/max*(H-PAD-BOT);
+  // axis
+  s.appendChild(svgEl("line",{x1:PAD,y1:H-BOT,x2:W-6,y2:H-BOT,stroke:"#334155"}));
+  years.forEach((y,i)=>{
+    let acc=0;
+    seriesOrder.forEach(k=>{
+      const v=dataByYear[y][k]||0; if(!v) return;
+      s.appendChild(svgEl("rect",{x:x(i),y:yy(acc+v),width:bw,height:(yy(acc)-yy(acc+v)),fill:colors[k],rx:2}));
+      acc+=v;
+    });
+    const t=document.createElementNS("http://www.w3.org/2000/svg","text");
+    t.setAttribute("x",x(i)+bw/2); t.setAttribute("y",H-10); t.setAttribute("fill","#94a3b8"); t.setAttribute("font-size","11"); t.setAttribute("text-anchor","middle"); t.textContent=y; s.appendChild(t);
+  });
+  return s;
+}
+function lineChart(years, seriesList){ // seriesList: [{name,color,values:[]}]
+  const W=Math.max(300, years.length*70+60), H=220, PAD=40, BOT=28;
+  const s=chartFrame(W,H);
+  let max=0; seriesList.forEach(se=>se.values.forEach(v=>{ if(v>max) max=v; })); if(max<=0) max=1;
+  const x=i=> PAD + (years.length<=1?0:i*((W-PAD-10)/(years.length-1)));
+  const yy=v=>H-BOT - v/max*(H-PAD-BOT);
+  s.appendChild(svgEl("line",{x1:PAD,y1:H-BOT,x2:W-6,y2:H-BOT,stroke:"#334155"}));
+  s.appendChild(svgEl("line",{x1:PAD,y1:PAD-10,x2:PAD,y2:H-BOT,stroke:"#334155"}));
+  seriesList.forEach(se=>{
+    let d=""; se.values.forEach((v,i)=>{ d+=(i?" L":"M")+x(i)+" "+yy(v); });
+    s.appendChild(svgEl("path",{d,fill:"none",stroke:se.color,"stroke-width":2.5}));
+    se.values.forEach((v,i)=>s.appendChild(svgEl("circle",{cx:x(i),cy:yy(v),r:4,fill:se.color})));
+  });
+  years.forEach((y,i)=>{ const t=document.createElementNS("http://www.w3.org/2000/svg","text"); t.setAttribute("x",x(i)); t.setAttribute("y",H-10); t.setAttribute("fill","#94a3b8"); t.setAttribute("font-size","11"); t.setAttribute("text-anchor","middle"); t.textContent=y; s.appendChild(t); });
+  return s;
+}
+
+const analyzeov=document.getElementById("analyzeov");
+document.getElementById("btn-analyze").addEventListener("click",openAnalyze);
+document.getElementById("an-close").addEventListener("click",()=>analyzeov.classList.remove("open"));
+["an-focus","an-year","an-metric"].forEach(id=>document.getElementById(id).addEventListener("change",renderAnalyze));
+function openAnalyze(){
+  const fsel=document.getElementById("an-focus"); fsel.innerHTML="";
+  model.nodes.slice().sort((a,b)=>(b.fac||0)-(a.fac||0)).forEach(n=>fsel.appendChild(el("option",{value:n.id}, n.label+(n.fac?" ★":""))));
+  const ysel=document.getElementById("an-year"); ysel.innerHTML="";
+  model.years.forEach(y=>ysel.appendChild(el("option",{value:y}, y)));
+  ysel.value=state.year;
+  analyzeov.classList.add("open"); renderAnalyze();
+}
+function fmt(v,d){ return (v==null||isNaN(v))?"–":Number(v).toFixed(d==null?3:d); }
+function renderAnalyze(){
+  const focus=document.getElementById("an-focus").value;
+  const ryear=document.getElementById("an-year").value;
+  const metric=document.getElementById("an-metric").value;
+  const body=document.getElementById("an-body"); body.innerHTML="";
+  const M={}; model.years.forEach(y=>M[y]=computeMetrics(y));
+
+  // cards for ranking year
+  const rm=M[ryear];
+  const cards=el("div",{class:"cards"},
+    el("div",{class:"card"}, el("div",{class:"big"},String(rm.N)), el("div",{class:"lbl"},"members · "+ryear)),
+    el("div",{class:"card"}, el("div",{class:"big"},String(rm.m)), el("div",{class:"lbl"},"connections")),
+    el("div",{class:"card"}, el("div",{class:"big"},fmt(rm.density)), el("div",{class:"lbl"},"density")),
+    el("div",{class:"card"}, el("div",{class:"big"},String(focalOrgsReached(ryear,focus).size)), el("div",{class:"lbl"},"orgs reached by focus")));
+  body.appendChild(cards);
+
+  // charts
+  const colors={}; levelIds().forEach(l=>colors[l]=model.levels[l].color);
+  const tiesByYear={}; model.years.forEach(y=>tiesByYear[y]=focalTiesByLevel(y,focus));
+  const closeSeries=[
+    {name:"Focus", color:"#4ade80", values:model.years.map(y=>M[y].closeness[focus]||0)},
+    {name:"Network avg", color:"#38bdf8", values:model.years.map(y=>{ const v=Object.values(M[y].closeness); return v.length?v.reduce((a,b)=>a+b,0)/v.length:0; })}
+  ];
+  const sizeSeries=[
+    {name:"Members", color:"#a78bfa", values:model.years.map(y=>M[y].N)},
+    {name:"Connections", color:"#fbbf24", values:model.years.map(y=>M[y].m)}
+  ];
+  const focusName=(nodeById(focus)||{}).label||focus;
+  const cg=el("div",{class:"chartgrid"});
+  const c1=el("div",{class:"chartbox"}, el("h3",{},focusName+": ties by relationship type"));
+  c1.appendChild(stackedBarChart(model.years, levelIds(), tiesByYear, colors));
+  c1.appendChild(el("div",{class:"hintbox",style:"margin-top:6px"}, legendInline(levelIds().map(l=>[model.levels[l].label,model.levels[l].color]))));
+  const c2=el("div",{class:"chartbox"}, el("h3",{},focusName+": closeness centrality over time"));
+  c2.appendChild(lineChart(model.years, closeSeries));
+  c2.appendChild(el("div",{class:"hintbox",style:"margin-top:6px"}, legendInline(closeSeries.map(s=>[s.name,s.color]))));
+  const c3=el("div",{class:"chartbox"}, el("h3",{},"Network growth"));
+  c3.appendChild(lineChart(model.years, sizeSeries));
+  c3.appendChild(el("div",{class:"hintbox",style:"margin-top:6px"}, legendInline(sizeSeries.map(s=>[s.name,s.color]))));
+  cg.append(c1,c2,c3); body.appendChild(cg);
+
+  // focus per-year table
+  const ft=el("table",{class:"grid"});
+  ft.appendChild(el("tr",{}, el("th",{},"Year"), el("th",{},"Degree"), el("th",{},"Wgt. degree"),
+     el("th",{},"Closeness"), el("th",{},"Betweenness"), el("th",{},"Eigenvector"), el("th",{},"Closeness rank")));
+  model.years.forEach(y=>{
+    const mm=M[y]; const inG=mm.ids.includes(focus);
+    ft.appendChild(el("tr",{},
+      el("td",{},y),
+      el("td",{}, inG?String(mm.deg[focus]):"–"),
+      el("td",{}, inG?fmt(mm.wdeg[focus],1):"–"),
+      el("td",{}, inG?fmt(mm.closeness[focus]):"–"),
+      el("td",{}, inG?fmt(mm.betweenness[focus]):"–"),
+      el("td",{}, inG?fmt(mm.eigenvector[focus]):"–"),
+      el("td",{}, inG?("#"+rankOf(mm.closeness, mm.ids, focus)+" of "+mm.N):"–")));
+  });
+  body.appendChild(el("div",{class:"chartbox"}, el("h3",{}, focusName+" — metrics by year"), ft));
+
+  // ranking table for selected year & metric
+  const metricMap={deg:rm.deg,wdeg:rm.wdeg,closeness:rm.closeness,betweenness:rm.betweenness,eigenvector:rm.eigenvector}[metric];
+  const ranked=[...rm.ids].sort((a,b)=>metricMap[b]-metricMap[a]).slice(0,12);
+  const rt=el("table",{class:"grid"});
+  rt.appendChild(el("tr",{}, el("th",{},"#"), el("th",{},"Person"), el("th",{},"Org"), el("th",{},metric), el("th",{},"Degree")));
+  ranked.forEach((id,i)=>{
+    const n=nodeById(id);
+    rt.appendChild(el("tr",{style:id===focus?"background:#3b2f12":""},
+      el("td",{},String(i+1)),
+      el("td",{}, (n||{}).label||id),
+      el("td",{}, (model.orgs[(n||{}).org]||{}).name||""),
+      el("td",{}, fmt(metricMap[id], metric==="wdeg"||metric==="deg"?1:3)),
+      el("td",{}, String(rm.deg[id]))));
+  });
+  body.appendChild(el("div",{class:"chartbox"}, el("h3",{}, "Top people in "+ryear+" by "+metric), rt));
+
+  body.appendChild(el("div",{class:"hint"}, "Centralities use each relationship type's weight (editable under Manage → Relationship types). Closeness uses the Wasserman–Faust formulation; betweenness is normalized; eigenvector is L2-normalized."));
+}
+function legendInline(pairs){
+  const wrap=el("span",{});
+  pairs.forEach(([name,color])=>{ wrap.append(el("span",{style:"display:inline-flex;align-items:center;gap:5px;margin-right:12px"}, el("i",{style:"display:inline-block;width:14px;height:3px;border-radius:2px;background:"+color}), name)); });
+  return wrap;
+}
+
+/* =================== ANIMATION render =================== */
+const animateov=document.getElementById("animateov");
+const animcanvas=document.getElementById("animcanvas");
+document.getElementById("btn-animate").addEventListener("click",()=>{ animateov.classList.add("open"); setTimeout(()=>{ buildAnimLayouts(); drawAnimFrame(model.years[0],model.years[0],0,model.years[0]); },50); });
+document.getElementById("am-close").addEventListener("click",()=>animateov.classList.remove("open"));
+document.getElementById("am-size").addEventListener("change",()=>{ buildAnimLayouts(); drawAnimFrame(model.years[0],model.years[0],0,model.years[0]); });
+
+let ANIM={pos:{}, active:{}, w:900, h:640};
+function animActiveNodes(year){ const s=new Set(); (model.links[year]||[]).forEach(l=>{ if(idMap[l.source]&&idMap[l.target]&&model.levels[l.level]){ s.add(l.source); s.add(l.target);} }); return s; }
+function buildAnimLayouts(){
+  const [w,h]=document.getElementById("am-size").value.split("x").map(Number);
+  ANIM={pos:{}, active:{}, w, h};
+  animcanvas.width=w; animcanvas.height=h;
+  const TOP=150, BOT=70, MARG=70;
+  let seed={};
+  // seed from current on-screen positions, scaled into canvas
+  const xs=nodeData.map(n=>n.x), ys=nodeData.map(n=>n.y);
+  if(xs.length){
+    const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+    nodeData.forEach(n=>{ seed[n.id]=[ MARG+((n.x-x0)/((x1-x0)||1))*(w-2*MARG), TOP+((n.y-y0)/((y1-y0)||1))*(h-TOP-BOT) ]; });
+  }
+  model.years.forEach(year=>{
+    const active=animActiveNodes(year); ANIM.active[year]=active;
+    const ids=[...active];
+    const nodes=ids.map(id=>{ const s=seed[id]; return {id, x:(s?s[0]:w/2+(Math.random()-0.5)*120), y:(s?s[1]:h/2+(Math.random()-0.5)*120), fac:(nodeById(id)||{}).fac}; });
+    const nmap={}; nodes.forEach(n=>nmap[n.id]=n);
+    const links=(model.links[year]||[]).filter(l=>active.has(l.source)&&active.has(l.target)&&model.levels[l.level])
+      .map(l=>({source:nmap[l.source],target:nmap[l.target],level:l.level}));
+    const s=d3.forceSimulation(nodes)
+      .force("charge",d3.forceManyBody().strength(-260).distanceMax(360))
+      .force("center",d3.forceCenter(w/2,(TOP+(h-BOT))/2))
+      .force("collide",d3.forceCollide(d=>d.fac?40:30))
+      .force("link",d3.forceLink(links).id(d=>d.id).distance(l=>l.level==="supervision"?60:l.level==="funding"?90:l.level==="collaboration"?105:140).strength(0.75))
+      .stop();
+    for(let i=0;i<320;i++) s.tick();
+    const pos={};
+    nodes.forEach(n=>{ pos[n.id]=[ Math.max(MARG,Math.min(w-MARG,n.x)), Math.max(TOP,Math.min(h-BOT,n.y)) ]; });
+    ANIM.pos[year]=pos;
+    seed=Object.assign({}, seed, pos); // carry forward for stability
+  });
+}
+function ease(t){ return t*t*(3-2*t); }
+function lerp(a,b,t){ return a+(b-a)*t; }
+function drawAnimFrame(ya, yb, t, label){
+  const w=ANIM.w, h=ANIM.h, ctx=animcanvas.getContext("2d");
+  const showLabels=document.getElementById("am-labels").checked;
+  ctx.fillStyle="#0f172a"; ctx.fillRect(0,0,w,h);
+  const A=ANIM.active[ya]||new Set(), B=ANIM.active[yb]||new Set();
+  const pa=ANIM.pos[ya]||{}, pb=ANIM.pos[yb]||{};
+  const npos=id=>{ const a=pa[id], b=pb[id]; if(a&&b) return [lerp(a[0],b[0],ease(t)),lerp(a[1],b[1],ease(t))]; return b||a; };
+  const nalpha=id=>{ if(A.has(id)&&B.has(id)) return 1; if(B.has(id)) return ease(t); return 1-ease(t); };
+  // links
+  const la={}, lb={};
+  (model.links[ya]||[]).forEach(l=>{ if(model.levels[l.level]){ const k=[l.source,l.target].sort().join("|"); la[k]=l; } });
+  (model.links[yb]||[]).forEach(l=>{ if(model.levels[l.level]){ const k=[l.source,l.target].sort().join("|"); lb[k]=l; } });
+  const order={}; levelIds().forEach((id,i)=>order[id]=i);
+  const keys=[...new Set(Object.keys(la).concat(Object.keys(lb)))].sort((k1,k2)=>{
+    const L1=(lb[k1]||la[k1]).level, L2=(lb[k2]||la[k2]).level; return (order[L1]||0)-(order[L2]||0);
+  });
+  keys.forEach(k=>{
+    let l, al;
+    if(la[k]&&lb[k]){ al=1; l = t>0.5?lb[k]:la[k]; }
+    else if(lb[k]){ al=ease(t); l=lb[k]; }
+    else { al=1-ease(t); l=la[k]; }
+    const p1=npos(l.source), p2=npos(l.target); if(!p1||!p2) return;
+    const lv=model.levels[l.level];
+    ctx.globalAlpha=0.85*al; ctx.strokeStyle=lv.color; ctx.lineWidth=Math.max(1,lv.width);
+    if(lv.dash){ const d=lv.dash.split(",").map(Number); ctx.setLineDash([d[0]*1.6,(d[1]||d[0])*1.6]); } else ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(p1[0],p1[1]); ctx.lineTo(p2[0],p2[1]); ctx.stroke();
+  });
+  ctx.setLineDash([]); ctx.globalAlpha=1;
+  // nodes
+  const all=[...new Set([...A,...B])];
+  all.forEach(id=>{
+    const p=npos(id); if(!p) return; const al=nalpha(id); if(al<=0.02) return;
+    const n=nodeById(id)||{label:id,org:"external"};
+    let r=(n.fac?16:9)*(0.55+0.45*al);
+    ctx.globalAlpha=al; ctx.fillStyle=(model.orgs[n.org]||{color:"#9ca3af"}).color;
+    ctx.beginPath(); ctx.arc(p[0],p[1],r,0,2*Math.PI); ctx.fill();
+    ctx.lineWidth=2; ctx.strokeStyle=n.org==="external"?"#cbd5e1":"#0f172a"; ctx.stroke();
+    if(showLabels){
+      ctx.font=(n.fac?"bold 15px ":"13px ")+"'Segoe UI',sans-serif"; ctx.textAlign="center"; ctx.textBaseline="top";
+      ctx.fillStyle="rgba(0,0,0,0.6)"; ctx.fillText(n.label, p[0]+1, p[1]+r+4+1);
+      ctx.fillStyle=n.fac?"#ffffff":"#e2e8f0"; ctx.fillText(n.label, p[0], p[1]+r+4);
+    }
+  });
+  ctx.globalAlpha=1;
+  // header
+  ctx.textAlign="left"; ctx.textBaseline="alphabetic";
+  ctx.fillStyle="#f8fafc"; ctx.font="bold 24px 'Segoe UI',sans-serif"; ctx.fillText(model.title||"RelNet", 32, 42);
+  ctx.fillStyle="#fbbf24"; ctx.font="bold 56px 'Segoe UI',sans-serif"; ctx.fillText(label, 32, 108);
+  const yy = t>0.5?yb:ya;
+  ctx.fillStyle="#94a3b8"; ctx.font="15px 'Segoe UI',sans-serif";
+  ctx.fillText((ANIM.active[yy]||new Set()).size+" members · "+((model.links[yy]||[]).filter(l=>model.levels[l.level]).length)+" connections", 34, 138);
+  // legend
+  let lx=32; const ly=h-26;
+  levelIds().forEach(id=>{
+    const lv=model.levels[id];
+    ctx.strokeStyle=lv.color; ctx.lineWidth=Math.max(2,lv.width);
+    if(lv.dash){ const d=lv.dash.split(",").map(Number); ctx.setLineDash([d[0]*1.6,(d[1]||d[0])*1.6]); } else ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(lx,ly); ctx.lineTo(lx+30,ly); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle="#94a3b8"; ctx.font="14px 'Segoe UI',sans-serif"; ctx.textBaseline="middle";
+    ctx.fillText(lv.label, lx+38, ly); lx += 38 + ctx.measureText(lv.label).width + 28;
+  });
+  ctx.textBaseline="alphabetic";
+}
+function buildFramePlan(){
+  const hold=Math.max(0.3, parseFloat(document.getElementById("am-hold").value)||2.2);
+  const trans=Math.max(2, parseInt(document.getElementById("am-trans").value)||16);
+  const fps=Math.max(4, parseInt(document.getElementById("am-fps").value)||14);
+  const holdFrames=Math.max(1, Math.round(hold*fps));
+  const frames=[]; const years=model.years;
+  years.forEach((y,i)=>{
+    for(let f=0;f<holdFrames;f++) frames.push({ya:y,yb:y,t:0,label:y});
+    if(i<years.length-1){ const yn=years[i+1];
+      for(let f=1;f<trans;f++){ const tt=f/trans; frames.push({ya:y,yb:yn,t:tt,label: tt>0.5?yn:y}); }
+    }
+  });
+  return {frames, fps, delay:Math.round(1000/fps)};
+}
+async function ensureGifLib(){
+  if(window.GIF) return;
+  await new Promise((res,rej)=>{ const s=el("script",{src:"https://cdnjs.cloudflare.com/ajax/libs/gif.js/0.2.0/gif.js",onload:res,onerror:()=>rej(new Error("Could not load gif.js (network blocked?)"))}); document.head.appendChild(s); });
+}
+document.getElementById("am-preview").addEventListener("click",async()=>{
+  buildAnimLayouts(); const {frames,fps}=buildFramePlan();
+  const setS=t=>document.getElementById("am-status").textContent=t; setS("Previewing…");
+  for(let i=0;i<frames.length;i++){ const fr=frames[i]; drawAnimFrame(fr.ya,fr.yb,fr.t,fr.label); await new Promise(r=>setTimeout(r,1000/fps)); }
+  setS("Preview done.");
+});
+document.getElementById("am-gif").addEventListener("click",async()=>{
+  const setS=t=>document.getElementById("am-status").textContent=t;
+  const prog=document.getElementById("am-prog"); const dl=document.getElementById("am-dl"); dl.innerHTML="";
+  try{ setS("Loading encoder…"); await ensureGifLib(); }
+  catch(e){ setS("⚠ "+e.message+" — try Record WebM instead."); return; }
+  setS("Preparing layouts…"); buildAnimLayouts();
+  const {frames, delay}=buildFramePlan();
+  let workerURL;
+  try{ const wr=await fetch("https://cdnjs.cloudflare.com/ajax/libs/gif.js/0.2.0/gif.worker.js"); workerURL=URL.createObjectURL(await wr.blob()); }
+  catch(e){ setS("⚠ Could not load GIF worker — try Record WebM."); return; }
+  const gif=new GIF({workers:2, quality:10, workerScript:workerURL, width:ANIM.w, height:ANIM.h, background:"#0f172a"});
+  gif.on("progress",p=>{ prog.style.width=Math.round(60+p*40)+"%"; setS("Encoding GIF… "+Math.round(p*100)+"%"); });
+  gif.on("finished",blob=>{
+    prog.style.width="100%";
+    const url=URL.createObjectURL(blob);
+    dl.innerHTML=""; dl.appendChild(el("a",{href:url,download:(slugify(model.title)||"relnet")+"_evolution.gif",class:"toolbtn primary"},"⤓ Download GIF ("+(blob.size/1e6).toFixed(1)+" MB)"));
+    setS("Done — GIF ready to download.");
+  });
+  for(let i=0;i<frames.length;i++){ const fr=frames[i]; drawAnimFrame(fr.ya,fr.yb,fr.t,fr.label);
+    gif.addFrame(animcanvas,{copy:true,delay}); prog.style.width=Math.round(i/frames.length*60)+"%";
+    if(i%6===0){ setS("Capturing frames… "+Math.round(i/frames.length*100)+"%"); await new Promise(r=>setTimeout(r,0)); } }
+  setS("Encoding GIF…"); gif.render();
+});
+document.getElementById("am-webm").addEventListener("click",async()=>{
+  const setS=t=>document.getElementById("am-status").textContent=t; const dl=document.getElementById("am-dl"); dl.innerHTML="";
+  if(!animcanvas.captureStream||typeof MediaRecorder==="undefined"){ setS("⚠ Your browser can't record WebM. Use Render GIF."); return; }
+  buildAnimLayouts(); const {frames,fps}=buildFramePlan();
+  const stream=animcanvas.captureStream(fps); let mime="video/webm";
+  const rec=new MediaRecorder(stream,{mimeType:mime}); const chunks=[];
+  rec.ondataavailable=e=>{ if(e.data.size) chunks.push(e.data); };
+  rec.onstop=()=>{ const blob=new Blob(chunks,{type:mime}); const url=URL.createObjectURL(blob);
+    dl.appendChild(el("a",{href:url,download:(slugify(model.title)||"relnet")+"_evolution.webm",class:"toolbtn primary"},"⤓ Download WebM ("+(blob.size/1e6).toFixed(1)+" MB)"));
+    setS("Done — WebM ready."); };
+  rec.start(); setS("Recording…");
+  for(let i=0;i<frames.length;i++){ const fr=frames[i]; drawAnimFrame(fr.ya,fr.yb,fr.t,fr.label); document.getElementById("am-prog").style.width=Math.round(i/frames.length*100)+"%"; await new Promise(r=>setTimeout(r,1000/fps)); }
+  setTimeout(()=>rec.stop(),200);
+});
+
+/* =================== init =================== */
+function init(){
+  // restore autosave if present
+  try{ const saved=localStorage.getItem(STORAGE_KEY); if(saved) model=importModel(JSON.parse(saved)); }catch(e){ model=makeDemo(); }
+  if(!model.years || !model.years.length) model=makeDemo();
+  state.year=model.years.includes(state.year)?state.year:model.years[0];
+  rebuildAll();
+  const sv=localStorage.getItem(STORAGE_KEY);
+  document.getElementById("autosave").textContent = sv? "restored previous session" : "";
+}
+window.addEventListener("resize",()=>{
+  if(!sim) return;
+  W=wrap.clientWidth; H=wrap.clientHeight;
+  sim.force("center",d3.forceCenter(W/2,H/2));
+  sim.force("x",d3.forceX(W/2).strength(0.06));
+  sim.force("y",d3.forceY(H/2).strength(0.06));
+  sim.alpha(0.2).restart();
+});
+init();
+</script>
+</body>
+</html>

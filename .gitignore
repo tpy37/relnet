@@ -1,0 +1,12 @@
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+
+# local exports you may generate while testing
+*_project.json
+*_evolution.gif
+*_evolution.webm
+!templates/sample_project.json
