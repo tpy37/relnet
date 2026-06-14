@@ -1,0 +1,320 @@
+{
+ "app": "RelNet",
+ "version": 1,
+ "title": "RelNet demo — international collaboration",
+ "savedAt": "2026-06-14T00:00:00.000Z",
+ "orgs": {
+  "mit": {
+   "name": "MIT — USA",
+   "color": "#60a5fa"
+  },
+  "oxford": {
+   "name": "Oxford — UK",
+   "color": "#f87171"
+  },
+  "tokyo": {
+   "name": "U. Tokyo — Japan",
+   "color": "#a78bfa"
+  },
+  "eth": {
+   "name": "ETH Zürich — Switzerland",
+   "color": "#34d399"
+  },
+  "nus": {
+   "name": "NUS — Singapore",
+   "color": "#fbbf24"
+  },
+  "external": {
+   "name": "Independent",
+   "color": "#9ca3af"
+  }
+ },
+ "levels": {
+  "supervision": {
+   "label": "Supervision",
+   "color": "#34d399",
+   "width": 1.8,
+   "dash": "2,3",
+   "weight": 1.5
+  },
+  "friendship": {
+   "label": "Friendship",
+   "color": "#94a3b8",
+   "width": 1.5,
+   "dash": "5,4",
+   "weight": 1
+  },
+  "collaboration": {
+   "label": "Collaboration",
+   "color": "#38bdf8",
+   "width": 2.5,
+   "dash": null,
+   "weight": 2
+  },
+  "funding": {
+   "label": "Funding partner",
+   "color": "#f59e0b",
+   "width": 4.5,
+   "dash": null,
+   "weight": 3
+  }
+ },
+ "nodes": [
+  {
+   "id": "carter",
+   "label": "CARTER",
+   "org": "mit",
+   "orgName": "MIT — USA",
+   "fac": 1,
+   "full": "Dr. Alice Carter — PI, MIT"
+  },
+  {
+   "id": "nguyen",
+   "label": "NGUYEN",
+   "org": "mit",
+   "orgName": "MIT — USA",
+   "fac": 0,
+   "full": "Bao Nguyen — PhD student, MIT"
+  },
+  {
+   "id": "brown",
+   "label": "BROWN",
+   "org": "oxford",
+   "orgName": "Oxford — UK",
+   "fac": 1,
+   "full": "Prof. Edward Brown — Oxford"
+  },
+  {
+   "id": "patel",
+   "label": "PATEL",
+   "org": "oxford",
+   "orgName": "Oxford — UK",
+   "fac": 0,
+   "full": "Priya Patel — DPhil student, Oxford"
+  },
+  {
+   "id": "tanaka",
+   "label": "TANAKA",
+   "org": "tokyo",
+   "orgName": "U. Tokyo — Japan",
+   "fac": 1,
+   "full": "Prof. Kenji Tanaka — University of Tokyo"
+  },
+  {
+   "id": "sato",
+   "label": "SATO",
+   "org": "tokyo",
+   "orgName": "U. Tokyo — Japan",
+   "fac": 0,
+   "full": "Yui Sato — Master's student, University of Tokyo"
+  },
+  {
+   "id": "meier",
+   "label": "MEIER",
+   "org": "eth",
+   "orgName": "ETH Zürich — Switzerland",
+   "fac": 1,
+   "full": "Dr. Lukas Meier — ETH Zürich"
+  },
+  {
+   "id": "lim",
+   "label": "LIM",
+   "org": "nus",
+   "orgName": "NUS — Singapore",
+   "fac": 1,
+   "full": "Prof. Wei Lim — NUS"
+  },
+  {
+   "id": "chen",
+   "label": "CHEN",
+   "org": "nus",
+   "orgName": "NUS — Singapore",
+   "fac": 0,
+   "full": "Hui Chen — PhD student, NUS"
+  },
+  {
+   "id": "rossi",
+   "label": "ROSSI",
+   "org": "external",
+   "orgName": "Independent",
+   "fac": 0,
+   "full": "Dr. Marco Rossi — independent collaborator"
+  }
+ ],
+ "years": [
+  "2022",
+  "2023",
+  "2024"
+ ],
+ "links": {
+  "2022": [
+   {
+    "source": "carter",
+    "target": "nguyen",
+    "level": "supervision",
+    "group": null
+   },
+   {
+    "source": "brown",
+    "target": "patel",
+    "level": "supervision",
+    "group": null
+   },
+   {
+    "source": "tanaka",
+    "target": "sato",
+    "level": "supervision",
+    "group": null
+   },
+   {
+    "source": "lim",
+    "target": "chen",
+    "level": "supervision",
+    "group": null
+   },
+   {
+    "source": "carter",
+    "target": "brown",
+    "level": "collaboration",
+    "group": null
+   }
+  ],
+  "2023": [
+   {
+    "source": "carter",
+    "target": "nguyen",
+    "level": "supervision",
+    "group": null
+   },
+   {
+    "source": "brown",
+    "target": "patel",
+    "level": "supervision",
+    "group": null
+   },
+   {
+    "source": "tanaka",
+    "target": "sato",
+    "level": "supervision",
+    "group": null
+   },
+   {
+    "source": "lim",
+    "target": "chen",
+    "level": "supervision",
+    "group": null
+   },
+   {
+    "source": "carter",
+    "target": "brown",
+    "level": "collaboration",
+    "group": null
+   },
+   {
+    "source": "carter",
+    "target": "tanaka",
+    "level": "collaboration",
+    "group": null
+   },
+   {
+    "source": "brown",
+    "target": "meier",
+    "level": "collaboration",
+    "group": null
+   },
+   {
+    "source": "carter",
+    "target": "lim",
+    "level": "funding",
+    "group": null
+   }
+  ],
+  "2024": [
+   {
+    "source": "carter",
+    "target": "nguyen",
+    "level": "supervision",
+    "group": null
+   },
+   {
+    "source": "brown",
+    "target": "patel",
+    "level": "supervision",
+    "group": null
+   },
+   {
+    "source": "tanaka",
+    "target": "sato",
+    "level": "supervision",
+    "group": null
+   },
+   {
+    "source": "lim",
+    "target": "chen",
+    "level": "supervision",
+    "group": null
+   },
+   {
+    "source": "carter",
+    "target": "brown",
+    "level": "collaboration",
+    "group": null
+   },
+   {
+    "source": "carter",
+    "target": "tanaka",
+    "level": "collaboration",
+    "group": null
+   },
+   {
+    "source": "brown",
+    "target": "meier",
+    "level": "collaboration",
+    "group": null
+   },
+   {
+    "source": "carter",
+    "target": "lim",
+    "level": "funding",
+    "group": null
+   },
+   {
+    "source": "tanaka",
+    "target": "meier",
+    "level": "collaboration",
+    "group": null
+   },
+   {
+    "source": "lim",
+    "target": "tanaka",
+    "level": "collaboration",
+    "group": null
+   },
+   {
+    "source": "carter",
+    "target": "rossi",
+    "level": "collaboration",
+    "group": null
+   },
+   {
+    "source": "nguyen",
+    "target": "sato",
+    "level": "friendship",
+    "group": null
+   },
+   {
+    "source": "patel",
+    "target": "chen",
+    "level": "friendship",
+    "group": null
+   },
+   {
+    "source": "brown",
+    "target": "lim",
+    "level": "funding",
+    "group": null
+   }
+  ]
+ },
+ "positions": {}
+}
